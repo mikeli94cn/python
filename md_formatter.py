@@ -31,6 +31,8 @@ Usage
   python md_formatter.py FILE.md -o OUT.md            # write OUT, input intact
   python md_formatter.py FILE.md --title "My Title"   # prepend "# My Title"
   python md_formatter.py *.md                         # batch
+  python md_formatter.py notes/                       # every *.md under a directory
+  python md_formatter.py . --check                    # CI: exit 1 if anything would change
 
 Options
 -------
@@ -39,13 +41,23 @@ Options
   --keep-urls          keep "(https://...)" URLs and "[text](url)" links
   --keep-chatter       keep "Would you like to..." option blocks
   --no-headings        do not promote heading-like lines
+  --force-headings     promote headings even in note/vocabulary-style files
+  --check              write nothing; exit 1 if any file would change
   --no-bold            do not bold list lead-ins
   --no-junk            keep UI / truncated artifact lines
   --no-diagram         do not protect/box ASCII diagrams
   --junk-regex RX      extra junk-line regex (repeatable)
   --no-backup          do not write .bak
 
-Exit codes: 0 ok, 1 usage/IO error.
+Safeguards
+----------
+  * Note/vocabulary-style files (mostly bare short lines) are auto-detected: no
+    headings are promoted and the original capitalisation is kept.
+  * Nested list indentation, existing pipe-table padding and fenced code are kept.
+  * Scraped source chips ("Wikipedia / Wikipedia / +5", "Docker Hub+1") are dropped.
+  * Output is idempotent: formatting an already-formatted file changes nothing.
+
+Exit codes: 0 ok, 1 usage/IO error (or, with --check, files would change).
 """
 
 import argparse
@@ -101,6 +113,7 @@ HARD_JUNK_PATTERNS = [
     r"\$\s?\d[\d.,]*\s*(?:\.\.\.|…)",     # mashed snippet: "Announces a $1.5 ...Tenstorrent"
     r"(?:\.\.\.|…)\s*$",                  # dangling ellipsis tail: "With an open-source ..."
     r"^\s*[*+•●▪◦‣-]\s*$",                # empty bullet artifact: "* " alone
+    r"^[A-Z][\w .&-]{0,28}\+\d+\s*$",       # source chip with count: "Docker Hub+1"
 ]
 # Soft junk: the line is a truncated fragment - trim back to its last full sentence.
 TRUNCATED_TAIL_RE = re.compile(r"(?:,\s*[A-Z]|[ \t\u00a0\u200b][.,;:])\s*$")
@@ -165,7 +178,7 @@ def trim_truncated(line: str) -> str:
     return cut[:last] if last != -1 else ""
 
 
-def clean_line(line: str, keep_urls: bool) -> str:
+def clean_line(line: str, keep_urls: bool, keep_case: bool = False) -> str:
     s = line.replace("\u00a0", " ").replace("\u200b", "")
     s = CITATION_RE.sub("", s)
     s = BRACKET_CITATION_RE.sub("", s)
@@ -178,12 +191,13 @@ def clean_line(line: str, keep_urls: bool) -> str:
     s = SPACE_BEFORE_PUNCT_RE.sub(r"\1", s)
     s = RUN_PUNCT_RE.sub(r"\1 ", s)
     s = GLUE_PUNCT_RE.sub(r"\1 ", s)
-    s = MULTI_SPACE_RE.sub(" ", s)
+    if not s.lstrip().startswith("|"):      # keep padding of existing pipe tables
+        s = MULTI_SPACE_RE.sub(" ", s)
     s = YES_OPENER_RE.sub("", s.strip())
     # "• Point. rest" -> "* Point. rest" (ASCII bullet for downstream bold/list logic)
     if s.startswith(("•", "●", "▪", "◦", "‣")):
         s = "* " + s[1:].lstrip()
-    if s and s[0].islower():
+    if s and s[0].islower() and not keep_case:
         s = s[0].upper() + s[1:]
     return s.rstrip()
 
@@ -204,10 +218,13 @@ def convert_tables(lines):
                 rows = [r + [""] * (ncol - len(r)) for r in rows]
                 if out and out[-1].strip():
                     out.append("")
-                out.append("| " + " | ".join(rows[0]) + " |")
-                out.append("| " + " | ".join(["---"] * ncol) + " |")
+                def row(cells):
+                    return "|" + "|".join(f" {c} " if c else " " for c in cells) + "|"
+
+                out.append(row(rows[0]))
+                out.append(row(["---"] * ncol))
                 for r in rows[1:]:
-                    out.append("| " + " | ".join(r) + " |")
+                    out.append(row(r))
                 out.append("")
                 converted += 1
                 i = j
@@ -285,7 +302,14 @@ def normalize_ordered_runs(lines):
         ):
             j += 1
         if j > k:
-            in_run.update(idx[k:j + 1])
+            prev = next((lines[t] for t in range(idx[k] - 1, -1, -1) if lines[t].strip()), "")
+            # a run under a list item is a nested list: leave its indentation alone
+            def indent_of(x):
+                return len(x) - len(x.lstrip())
+            nested = (bool(LIST_LINE_RE.match(prev.lstrip()))
+                      and indent_of(lines[idx[k]]) > indent_of(prev))
+            if not nested:
+                in_run.update(idx[k:j + 1])
         k = j + 1
     if not in_run:
         return lines, in_run
@@ -300,12 +324,16 @@ def normalize_ordered_runs(lines):
 
 
 # --------------------------------------------------------------- heading ----
+# markers, inline code, quoted sentences, and vocabulary syllable marks ("en\~coun\~ter")
+NOT_HEADING_STARTS = ("#", "|", "*", "-", "+", ">", "!", "```", "---", "[", "`", '"', "\u201c")
+NOT_HEADING_RE = re.compile(r"\\~")
+
 def heading_for(line: str):
     """Return ('##'|'###', text) when the line looks like a section heading."""
     if not line or line != line.strip():
         return None
     s = line.strip()
-    if s.startswith(("#", "|", "*", "-", "+", ">", "!", "```", "---", "[")):
+    if s.startswith(NOT_HEADING_STARTS) or NOT_HEADING_RE.search(s):
         return None
     if len(s) > HEADING_MAX_LEN or URL_IN_LINE_RE.search(s):
         return None
@@ -323,7 +351,7 @@ def title_for(line: str):
     if not line or line != line.strip():
         return None
     s = line.strip()
-    if s.startswith(("#", "|", "*", "-", "+", ">", "!", "```", "---", "[")):
+    if s.startswith(NOT_HEADING_STARTS) or NOT_HEADING_RE.search(s):
         return None
     if ORDERED_LINE_RE.match(s):
         return None
@@ -339,6 +367,9 @@ def title_for(line: str):
 # ----------------------------------------------------------- bold leads -----
 def bold_bullet_lead(line: str) -> str:
     """'- Label. rest' / '1. Label: rest' -> '- **Label.** rest' / '1. **Label:** rest'"""
+    indent = line[:len(line) - len(line.lstrip())]
+    if indent:
+        return indent + bold_bullet_lead(line.lstrip())
     m = BULLET_RE.match(line)
     if not m:
         return line
@@ -386,19 +417,90 @@ def is_chatty(line: str) -> bool:
     return bool(s.endswith((":", "?", "!")) or CHATTY_HEAD_RE.match(s))
 
 
+# ----------------------------------------------------------- source chips -----
+SOURCE_COUNT_RE = re.compile(r"^\s*\+\d+\s*$")
+
+
+def strip_source_chips(lines):
+    """Drop scraped source chips: 'Wikipedia' / 'Wikipedia' / ' +5' (site names + count)."""
+    out, dropped = [], 0
+    for ln in lines:
+        if not SOURCE_COUNT_RE.match(ln):
+            out.append(ln)
+            continue
+        dropped += 1
+        while out and not out[-1].strip():
+            out.pop()
+        name = out[-1].strip() if out else ""
+        if name and len(name.split()) <= 3 and len(name) <= 30 and not name.endswith((".", "!", "?", ":", ";", ",")):
+            while out and out[-1].strip() in (name, ""):
+                out.pop()
+                dropped += 1
+    return out, dropped
+
+
+# ----------------------------------------------------------- note mode ------
+NOTE_MIN_LINES = 6
+NOTE_RATIO = 0.6          # share of bare short lines
+NOTE_LOWER_RATIO = 0.3    # share of bare short lines that start lowercase / with a backtick
+NOTE_LOWER_MIN = 4
+
+
+def _bare_line(t: str) -> bool:
+    """Short line with no sentence punctuation or list/heading marker."""
+    return (len(t) <= HEADING_MAX_LEN and not URL_IN_LINE_RE.search(t)
+            and not t.startswith(("#", "|", "*", "-", "+", ">", "!", "[", "---"))
+            and not ORDERED_LINE_RE.match(t) and bool(re.search(r"[A-Za-z]", t))
+            and not t.endswith((".", "?", "!", ":", ";", ",")))
+
+
+def is_note_style(text: str) -> bool:
+    """True for flashcard/vocabulary-style notes (a column of bare words/phrases).
+
+    Promoting each such line to "##" destroys the document. Real articles have
+    capitalised headings and long paragraphs/bullets between them, so bare lines that
+    start lowercase or with a backtick are a strong note signal.
+    """
+    total = bare = lower = 0
+    fenced = False
+    for raw in text.splitlines():
+        t = raw.strip()
+        if t.startswith("```"):
+            fenced = not fenced
+            continue
+        if fenced or not t or t.startswith("#"):
+            continue
+        total += 1
+        if raw != t or not _bare_line(t):
+            continue
+        bare += 1
+        if t[0].islower() or t[0] in "`\"" or NOT_HEADING_RE.search(t):
+            lower += 1
+    if total < NOTE_MIN_LINES:
+        return False
+    return bare / total >= NOTE_RATIO or (
+        lower >= NOTE_LOWER_MIN and lower / total >= NOTE_LOWER_RATIO)
+
+
 # ----------------------------------------------------------------- main ------
 def process(text: str, opts) -> tuple:
     stats = Counter()
     stats.update({"citations": 0, "brcitations": 0, "urls": 0, "links": 0,
                   "junk": 0, "chatty": 0, "emptied": 0, "tables": 0,
                   "headings": 0, "titles": 0, "olitems": 0, "fenced": 0,
-                  "bolds": 0, "paras": 0})
+                  "bolds": 0, "paras": 0, "notes": 0})
+
+    note_mode = not opts.force_headings and not opts.no_headings and is_note_style(text)
+    if note_mode:
+        stats["notes"] = 1
 
     hard_res = [] if opts.no_junk else [re.compile(p) for p in HARD_JUNK_PATTERNS]
     hard_res += [re.compile(p) for p in opts.junk_regex]
 
     lines, in_fence, in_diagram, skip_bullets = [], False, False, False
-    for raw in text.splitlines():
+    src_lines, chips = strip_source_chips(text.splitlines())
+    stats["junk"] += chips
+    for raw in src_lines:
         if raw.strip().startswith("```"):
             in_fence = not in_fence
             in_diagram = False
@@ -452,7 +554,12 @@ def process(text: str, opts) -> tuple:
             stats["urls"] += len(BARE_PAREN_URL_RE.findall(raw))
             stats["links"] += len(MD_LINK_RE.findall(raw))
 
-        cleaned = clean_line(raw, opts.keep_urls)
+        stripped = raw.strip()
+        indent = raw[:len(raw) - len(raw.lstrip())].replace("\t", "    ")
+        cleaned = clean_line(raw, opts.keep_urls, keep_case=note_mode)
+        # nested list items keep their indentation
+        if indent and cleaned.strip() and LIST_LINE_RE.match(stripped):
+            cleaned = indent + cleaned
         if not cleaned.strip():
             if raw.strip():
                 stats["emptied"] += 1
@@ -480,7 +587,7 @@ def process(text: str, opts) -> tuple:
             continue
 
         head = None
-        if not opts.no_headings and not fence_mask[i] and i not in ol_idx:
+        if not (opts.no_headings or note_mode) and not fence_mask[i] and i not in ol_idx:
             if not first_done and not opts.title and not has_h1:
                 head = title_for(ln)
             if head is None:
@@ -506,7 +613,7 @@ def process(text: str, opts) -> tuple:
         # never insert blanks touching fence content (diagrams need contiguous lines)
         fence_hit = fence_mask[i] or (i > 0 and fence_mask[i - 1])
 
-        if LIST_LINE_RE.match(new):
+        if LIST_LINE_RE.match(new.lstrip()):
             if prev_kind in ("text", "table") and not fence_hit:
                 final.append("")
             kind = "list"
@@ -539,7 +646,8 @@ def main(argv=None):
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
-    ap.add_argument("files", nargs="+", help="Markdown file(s) to process")
+    ap.add_argument("files", nargs="+",
+                    help="Markdown file(s) or directories (searched recursively for *.md)")
     ap.add_argument("-o", "--output", help="write result to OUT (single input only)")
     ap.add_argument("--title", help="prepend '# TITLE' if the file has no leading H1")
     ap.add_argument("--dry-run", action="store_true", help="print result, write nothing")
@@ -547,6 +655,11 @@ def main(argv=None):
                     help="keep bare URLs and [text](url) markdown links")
     ap.add_argument("--keep-chatter", action="store_true", help="keep chat option blocks")
     ap.add_argument("--no-headings", action="store_true", help="do not promote headings")
+    ap.add_argument("--force-headings", action="store_true",
+                    help="promote headings even for note/vocabulary-style files "
+                         "(these are auto-detected and left as plain lines)")
+    ap.add_argument("--check", action="store_true",
+                    help="write nothing; exit 1 if any file would change (for CI)")
     ap.add_argument("--no-bold", action="store_true", help="do not bold list lead-ins")
     ap.add_argument("--no-junk", action="store_true", help="keep UI artifact lines")
     ap.add_argument("--no-diagram", action="store_true", help="do not protect ASCII diagrams")
@@ -558,9 +671,16 @@ def main(argv=None):
     if opts.output and len(opts.files) > 1:
         ap.error("-o/--output works with a single input file")
 
-    failed = False
+    paths = []
     for name in opts.files:
-        src = Path(name)
+        d = Path(name)
+        paths.extend(sorted(d.rglob("*.md")) if d.is_dir() else [d])
+    if opts.output and (len(paths) > 1 or Path(opts.files[0]).is_dir()):
+        ap.error("-o/--output works with a single input file")
+
+    failed = False
+    would_change = []
+    for src in paths:
         if not src.is_file():
             print(f"[ERROR] not a file: {src}", file=sys.stderr)
             failed = True
@@ -577,7 +697,14 @@ def main(argv=None):
                    f"links={st['links']} junk={st['junk']} chatty={st['chatty']} "
                    f"emptied={st['emptied']} tables={st['tables']} "
                    f"headings={st['headings']}+{st['titles']}t olitems={st['olitems']} "
-                   f"fenced={st['fenced']} bolds={st['bolds']} paras={st['paras']}")
+                   f"fenced={st['fenced']} bolds={st['bolds']} paras={st['paras']}"
+                   + (" [note-style: headings/case left alone]" if st["notes"] else ""))
+
+        if opts.check:
+            if result != text.replace("\r\n", "\n"):
+                would_change.append(src)
+                print(f"would reformat: {src}  ({summary})")
+            continue
 
         if opts.dry_run:
             print(result, end="")
@@ -592,6 +719,9 @@ def main(argv=None):
         extra = "" if (opts.output or opts.no_backup) else f"  (backup: {dst.name}.bak)"
         print(f"{src.name}: {summary} -> {dst}{extra}")
 
+    if opts.check:
+        print(f"{len(would_change)} of {len(paths)} file(s) would be reformatted")
+        return 1 if (would_change or failed) else 0
     return 0 if not failed else 1
 
 
