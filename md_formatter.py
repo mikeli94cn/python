@@ -142,10 +142,10 @@ HARD_JUNK_PATTERNS = [
 TRUNCATED_TAIL_RE = re.compile(r"(?:,\s*[A-Z]|[ \t\u00a0\u200b][.,;:])\s*$")
 
 CHATTY_RE = re.compile(
-    r"(let me know|i can help|i can give|would you like|you'?d like|are you looking|"
+    r"\b(let me know|i can help|i can give|would you like|you'?d like|are you looking|"
     r"are you evaluating|are you planning|are you wondering|are you interested|"
     r"are you curious|do you want|want me to|should i|tell me (?:what|which)|"
-    r"if you are evaluating|happy to help|dive deeper)",
+    r"if you are evaluating|happy to help|dive deeper)\b",
     re.I,
 )
 CHATTY_HEAD_RE = re.compile(
@@ -181,13 +181,20 @@ CODE_LINE_RE = re.compile(
     r"[{};]\s*(?://.*)?$"                      # ends with { } ; (optionally + comment)
     r"|\w::\w"                                 # method reference
     r"|^\s*(?://|/\*|\*/|\}|\.\w+\(|@[A-Z]\w*(?:\(|\s*$))"   # comment / closer / chain / annotation
+    r"|^\s*(?:sudo\s+)?[a-z][\w.-]*\s+(?:[\w./~*]+\s+)?-{1,2}[A-Za-z][\w-]*(?:[\s=]|$)"   # shell command with a flag
+    r"|^[^|]{0,60}\\[A-Za-z]{2,}\b[^|]{0,60}$|\\$"   # short LaTeX formula (\vdots) or trailing line-continuation backslash
+    r"|^\s*:[%\w!/'<>.,$]"                    # vim ex command (":g/x/d", ":%s/a/b/g")
 )
 # first token is an identifier/path rather than a word: "module-info.java:", "pom.xml", "javac"
 CODE_TOKEN_RE = re.compile(r"[._()/<>{}=@#$\\`]|[a-z][A-Z]")
 
 
+ENTITY_RE = re.compile(r"&#?\w{1,8};")
+
+
 def looks_like_code(line: str) -> bool:
-    return bool(CODE_LINE_RE.search(line))
+    # an HTML entity such as "&#x20;" ends in ';' but is not a statement terminator
+    return bool(CODE_LINE_RE.search(ENTITY_RE.sub(" ", line)))
 
 
 def starts_with_code_token(line: str) -> bool:
@@ -214,6 +221,9 @@ def _last_sentence_end(text: str) -> int:
     return best
 
 
+COMMAND_LINE_RE = re.compile(r"^\s*[a-z][\w.-]*\s+.*(?:\s-{1,2}\w|[\"'])")
+
+
 def trim_truncated(line: str) -> str:
     """'...offices in Toronto, Belgrade, S' -> keep up to the last full sentence."""
     m = TRUNCATED_TAIL_RE.search(line)
@@ -221,11 +231,16 @@ def trim_truncated(line: str) -> str:
         return line
     cut = line[:m.start()]
     last = _last_sentence_end(cut)
-    return cut[:last] if last != -1 else ""
+    if last != -1:
+        return cut[:last]
+    # a shell command ending in " ." (current directory) is not a truncated sentence
+    if COMMAND_LINE_RE.match(cut):
+        return line
+    return ""
 
 
 def clean_line(line: str, keep_urls: bool, keep_case: bool = False) -> str:
-    s = line.replace("\u00a0", " ").replace("\u200b", "")
+    s = line.replace("\u00a0", " ").replace("\u200b", "").replace("&#x20;", " ")
     s = CITATION_RE.sub("", s)
     s = strip_bracket_citations(s)
     s = TRACKING_RE.sub("", UTM_FIRST_RE.sub("?", s))
@@ -346,7 +361,8 @@ def normalize_ordered_runs(lines):
     while k < len(idx):
         j = k
         while j + 1 < len(idx) and all(
-            not lines[t].strip() for t in range(idx[j] + 1, idx[j + 1])
+            not lines[t].strip() or lines[t][0].isspace()
+            for t in range(idx[j] + 1, idx[j + 1])
         ):
             j += 1
         if j > k:
@@ -438,6 +454,8 @@ def bold_bullet_lead(line: str) -> str:
             skip_until = mm.end() + 1
             continue
         lead = lead.strip()
+        if re.search(r"[*`{}%\\]|\[\^", lead):
+            continue
         if len(lead) > LEAD_MAX_LEN or lead[0].islower():
             continue
         if lead.count("(") != lead.count(")") or lead.count("[") != lead.count("]"):
@@ -716,7 +734,8 @@ def process(text: str, opts) -> tuple:
                     else "code" if looks_like_code(new) else "text")
             if not fence_hit:
                 if prev_kind == "list":
-                    final.append("")
+                    if not new[0].isspace():     # indented text continues the list item
+                        final.append("")
                 elif prev_kind == "code" and kind == "code":
                     pass               # unfenced code lines stay contiguous
                 elif prev_kind in ("text", "code") and kind in ("text", "code"):
