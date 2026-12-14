@@ -6,17 +6,17 @@ Since you're also learning Java backend development and studying different progr
 
 ![Download the Python logo in PNG y SVG | LogosDown](https://images.openai.com/static-rsc-4/4O4w2AQWGAsmr1aTaF29dtT0ouX4IofywzcxWPAaHmB-sJFcjFHpKN3UVkOgR8QmZJcRGOoqVMn_K9yHZe-3llTbgEPKS04-tDtpAIMDhev0ruPj-hhopw50hVHPX7sFESCz_jt_z0gSHIuwbjgMEJI10NNAmcjl3kn7U9_txQY?purpose=inline)
 
-1. Python — Best overall choice
+### 1. Python — Best overall choice
 
-Recommended
+## Recommended
 
 Excellent for HTTP requests, downloading files, renaming files, parsing JSON, scraping web pages, and automating repetitive tasks.
 
-Key libraries: `requests`, `pathlib`, `json`, `csv`, `BeautifulSoup`
+## Key libraries: `requests`, `pathlib`, `json`, `csv`, `BeautifulSoup`
 
 ![File 128.svg - Wikimedia Commons](https://images.openai.com/static-rsc-4/zyBihqF1W4i9DmUIPWYf4eqne_wypvO-TJP0rV5Zc4AFoLs8miAtZmY9iw3aS6h-RwUMaapf7BW4vhxb8Nj0KLeSvNE4-NVJmK52706mCjbCCehPospKiCPxX3MtRHzL4UyjBjoOVwZJJ2IgHBIQpNCpXbKMRauEErzAnrJEa-g?purpose=inline)
 
-2. Bash / PowerShell — Best for OS automation
+### 2. Bash / PowerShell — Best for OS automation
 
 Great for file operations, running commands, backups, batch processing, and connecting existing command-line tools.
 
@@ -24,19 +24,19 @@ Choose Bash for Linux/Ubuntu; PowerShell for Windows-oriented workflows.
 
 ![GitHub - wilsonzlin/minify-html: Extremely fast and smart HTML + JS + CSS minifier, available for Rust, Deno, Java, Node.js, Python, Ruby, and WASM](https://images.openai.com/static-rsc-4/geNfgoAxk30UqxSXdWtDIHmYfLLqvGU16nKVXMNNx3HDVvROQxaB4zjbAvtbjqBg7YdmDLjM1Cr7xfyxhQZzKcVnaPFWdSIT0dKIvf4cJDdri6mVEA3HEUFf8s3A1kNoPelFoIpXfrmwUSxUoVTM1YBj2JVWW0D022nHTWcbY0o?purpose=inline)
 
-3. JavaScript with Node.js — Best if you already use JavaScript
+### 3. JavaScript with Node.js — Best if you already use JavaScript
 
 Good for HTTP APIs, asynchronous requests, JSON, file handling, and automation that shares code with your web projects.
 
-Key APIs: `fetch`, `fs/promises`, `path`
+## Key APIs: `fetch`, `fs/promises`, `path`
 
 ![Caffeine vs. Ehcache: Advanced Java Caching Techniques - Java Code Geeks](https://images.openai.com/static-rsc-4/xv5SKHwLeiFSeGtQMfC17IGWrE0gnQxJsUQE3wEN5fVOUNc51h1JtD4kTZjkNXTv2q6YOIwBClx8E4RzGk0HZEuz0RNFL-WnzqtS1vDw8SzE5585WO_R5D5u8lz5g9BaburtT7BiTJtB_slukU175R-XmXA713l8NBrGYaIZygQ?purpose=inline)
 
-4. Java — Best for reinforcing your backend skills
+### 4. Java — Best for reinforcing your backend skills
 
 Java supports HTTP requests and file handling well, but small scripts generally require more setup and boilerplate than Python.
 
-Key APIs: `HttpClient`, `Files`, `Path`, `java.net.http`
+## Key APIs: `HttpClient`, `Files`, `Path`, `java.net.http`
 
 ## 2. See how much code a task takes
 
@@ -44,9 +44,9 @@ Suppose you want to download a web page and save its response to a file.
 
 ### Python
 
-Python
+## Python
 
-Run
+## Run
 
 ```
 from urllib.request import urlopen
@@ -66,7 +66,7 @@ This uses Python's standard library, so you don't need to install a third-party 
 
 ### Java
 
-Java
+## Java
 
 ```
 import java.net.URI;
@@ -115,19 +115,19 @@ These examples are minimal: for real automation, also handle HTTP error statuses
 
 I suggest learning just enough Python to automate useful tasks rather than studying the entire language first.
 
-Step 1 — Basic scripting
+## Step 1 — Basic scripting
 
 Variables, strings, lists, dictionaries, conditions, loops, functions, exceptions.
 
-Step 2 — File handling
+## Step 2 — File handling
 
 `pathlib`, reading/writing text, copying files, directory traversal, JSON and CSV.
 
-Step 3 — Web requests
+## Step 3 — Web requests
 
 HTTP methods, headers, query parameters, status codes, timeouts, JSON APIs, authentication.
 
-Step 4 — Combine everything
+## Step 4 — Combine everything
 
 Build a script that fetches API data, transforms it, saves it to a file, logs failures, and runs periodically.
 
@@ -135,23 +135,23 @@ One especially useful first project is an API-to-JSON/CSV downloader: request da
 
 One question: What operating system will you mainly run these automation programs on?
 
-Ubuntu / Linux
+## Ubuntu / Linux
 
-Windows
+## Windows
 
-Both Linux and Windows
+## Both Linux and Windows
 
 What will your programs mainly do?
 
-Web requests and API automation
+## Web requests and API automation
 
-File and directory automation
+## File and directory automation
 
-Both web requests and files
+## Both web requests and files
 
-Browser automation and web scraping
+## Browser automation and web scraping
 
-Recommend my setup
+## Recommend my setup
 
 ---
 
@@ -163,19 +163,19 @@ This combination fits your situation well: Python is convenient for small cross-
 
 ![Python logo Icons, Logos, Symbols – Free Download PNG, SVG](https://images.openai.com/static-rsc-4/DmsB8FS-GP7uphH6D36okAKArZlBuv18j7laB7MGQztxtnElBP3iuvRtFFsgJN3_CMjTR795lNP5nkz0C0O5HRM_6vUhOfMDScUzQErc9yfIrgdVyj38VLAdNtbsn3vWhJAUhRcvYx9LUssqXM5zJvcGr4rSiP0dNojMqKdTlnc?purpose=inline)
 
-Python — the automation language
+## Python — the automation language
 
 Use it to organize scripts, process data, handle files, parse JSON, and manage errors. It runs on both Linux and Windows.
 
 ![Playwright Logo PNG Vector (SVG) Free Download](https://images.openai.com/static-rsc-4/LPhp5WGFs8AsPwkA7RmoAkYT6701vGdG47geLkGSQevIZhbryTBOdW8tXQjnI41K4_cWYD-C96onm7VCnjjtX5TT3xzeansU0mqC5KqXSxLIIOjWPs51DxGr3-6SBCNPQOmaVmw59V2ITdFfB8o2lqY65ner3viTnkZkZMPBWp0?purpose=inline)
 
-Playwright — the browser automation tool
+## Playwright — the browser automation tool
 
 Use it to open Chromium, Firefox, or WebKit, interact with pages, and extract rendered content. It supports Python.
 
 ![Beautiful Soup in Python. It is a Python library for pulling data… | by Shivangi Sareen | Medium](https://images.openai.com/static-rsc-4/-vn4bZs71v2cJzzz-GXKq1kTsmkH4gmXkpf5gpb84IR9lBNxaWbiQHyuqXLwro53ERISHvvXmqmjvAiDBwY7RA8p_w6yYMrJOwWEgUMhvwwXqARXkj74BXXbKROmM-Oqq-9J2bNxK6BUDkmPXYVWioxJB_6MVVLG4erjAXsxtPM?purpose=inline)
 
-Beautiful Soup — the HTML parser
+## Beautiful Soup — the HTML parser
 
 Add it when you need to parse HTML and extract titles, links, tables, or other elements. It does not operate the browser itself.
 
@@ -199,7 +199,7 @@ Build a small program that opens a website, extracts information, and saves it t
 
 ## Project: Quote Collector
 
-Difficulty: Beginner · Python + Playwright · Linux and Windows
+## Difficulty: Beginner · Python + Playwright · Linux and Windows
 
 The program will:
 
@@ -213,7 +213,7 @@ The program will:
 
 * Handle browser cleanup and file output.
 
-We'll use the JavaScript-rendered practice site
+## We'll use the JavaScript-rendered practice site
 
 quotes.toscrape.com
 
@@ -225,7 +225,7 @@ First, make sure Python 3 is installed.
 
 Create a project directory and virtual environment:
 
-Bash
+## Bash
 
 ```
 mkdir quote-scraper
@@ -238,7 +238,7 @@ Activate the environment.
 
 On Ubuntu/Linux:
 
-Bash
+## Bash
 
 ```
 source .venv/bin/activate
@@ -246,7 +246,7 @@ source .venv/bin/activate
 
 On Windows PowerShell:
 
-PowerShell
+## PowerShell
 
 ```
 .venv\Scripts\Activate.ps1
@@ -254,7 +254,7 @@ PowerShell
 
 Install Playwright and its Chromium browser:
 
-Bash
+## Bash
 
 ```
 python -m pip install playwright
@@ -273,7 +273,7 @@ quote-scraper/
 
 Record your dependency:
 
-Bash
+## Bash
 
 ```
 python -m pip freeze > requirements.txt
@@ -283,9 +283,9 @@ python -m pip freeze > requirements.txt
 
 Create `scraper.py` in your IDE.
 
-Python
+## Python
 
-Run
+## Run
 
 ```
 import csv
@@ -356,7 +356,7 @@ if __name__ == "__main__":
 
 Run it:
 
-Bash
+## Bash
 
 ```
 python scraper.py
@@ -372,17 +372,17 @@ Note: the scraper assumes each page contains at least one quote and that the pra
 
 2. Playwright launches Chromium
 
-A real browser engine
+## A real browser engine
 
-3. Load page and extract data
+### 3. Load page and extract data
 
-Quotes → authors → tags
+## Quotes → authors → tags
 
-4. Follow next-page links
+### 4. Follow next-page links
 
-Repeat until no next page exists
+## Repeat until no next page exists
 
-5. Write quotes.csv
+### 5. Write quotes.csv
 
 The important concepts are:
 
@@ -394,7 +394,7 @@ The important concepts are:
 
 * `.click()` — interact with the page.
 
-* `csv.DictWriter` — save structured data into a CSV file.
+* `csv. DictWriter` — save structured data into a CSV file.
 
 * `Path` — handle filesystem paths in a cross-platform way.
 
@@ -426,5 +426,3 @@ One important distinction: Playwright automates a browser; it isn't a replacemen
 After these projects, you'll have a useful automation toolkit that works on both Linux and Windows while continuing to build your backend programming skills.
 
 My advice: start with Python for these scripts, and keep Java as your main path for backend development. You don't need to choose just one language for everything.
-
-

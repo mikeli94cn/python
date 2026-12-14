@@ -306,7 +306,7 @@ The distinction is:
 
 You can use both together.
 
-Ubuntu's official documentation explains how to install and configure pyenv without modifying the system Python installation. [Ubuntu](https://ubuntu.com/developers/docs/howto/python-setup/?utm_source=chatgpt.com)
+Ubuntu's official documentation explains how to install and configure pyenv without modifying the system Python installation. [Ubuntu](https://ubuntu.com/developers/docs/howto/python-setup/)
 
 **Important:** Do not remove or replace Ubuntu's system Python. Some operating-system utilities depend on it.
 
@@ -335,7 +335,7 @@ sudo apt update
 sudo apt install python3-full python3-pip python3-dev
 ```
 
-This is consistent with [Ubuntu's official Python setup guide](https://ubuntu.com/developers/docs/howto/python-setup/?utm_source=chatgpt.com).
+This is consistent with [Ubuntu's official Python setup guide](https://ubuntu.com/developers/docs/howto/python-setup/).
 
 ### Next step: Install Playwright
 
