@@ -14,7 +14,7 @@ Pipeline (applied per line unless inside ``` code fences / ASCII diagrams):
   4. Dereference markdown links    "[WeChat](https://...)" -> "WeChat"
   5. Remove bare parenthesized URLs "(https://...)"
   6. Convert tab-separated blocks  -> proper Markdown pipe tables
-  7. Protect ASCII diagrams        box-drawing blocks (──> │ └──>) wrapped in
+  7. Protect ASCII diagrams        box-drawing blocks (┌─┐ │ └─┘) wrapped in
                                    ``` fences so spacing/alignment survives
   8. Normalize ordered lists       consecutive indented "1. item" lines become
                                    real list items (no accidental headings)
@@ -73,17 +73,20 @@ CITATION_RE = re.compile(r"\s*\[\d+\]\s*\([^()]*\)")
 # so prose brackets like "[User Traffic Spike]" are never touched)
 BRACKET_CITATION_RE = re.compile(r"\s*\[\s*\d+(?:\s*,\s*\d+)*\s*\]")
 # real markdown links "[Label](https://...)" -> keep Label
-MD_LINK_RE = re.compile(r"\[([^\[\]]*)\]\(\s*<?https?://[^()\s]+>?\s*\)")
+# (?<!!) keeps images "![alt](url)" intact
+MD_LINK_RE = re.compile(r"(?<!!)\[([^\[\]]*)\]\(\s*<?https?://[^()\s]+>?\s*\)")
 # parenthesized bare URL "(https://....)"
-BARE_PAREN_URL_RE = re.compile(r"\s*\(\s*https?://[^()]*\)")
-EMPTY_PAREN_RE = re.compile(r"\(\s*\)")
+BARE_PAREN_URL_RE = re.compile(r"(?<!\])\s*\(\s*https?://[^()]*\)")   # not the (url) of ![img](url)
+# empty "( )" left behind by a removed citation -- but never a call like name() / .test()
+EMPTY_PAREN_RE = re.compile(r"(?<![\w`.\]\)])\(\s*\)")
 # citation runs leave ", , " / ", ." / trailing "," behind once the links are gone
 MULTI_COMMA_RE = re.compile(r"[ \t]*,[ \t]*(?:,[ \t]*)+")
-ORPHAN_TAIL_RE = re.compile(r"[ \t]*,[ \t]*(?=[.,;:!?]|\s*$)")
-SPACE_BEFORE_PUNCT_RE = re.compile(r"[ \t]+([.,;:!?)\]])")
+ORPHAN_TAIL_RE = re.compile(r"[ \t]*,[ \t]*(?=(?!\.\.\.)[.,;:!?]|\s*$)")
+SPACE_BEFORE_PUNCT_RE = re.compile(r"[ \t]+([,;:!?)\]]|\.(?![\w.]))")
 # collapse *repeated identical* punctuation only (".." -> ".", ",," -> ",").
 # Must NOT touch "U.S., Europe" (period followed by a comma).
-RUN_PUNCT_RE = re.compile(r"([.,;:!])\1+")
+# only ",,"  ";;"  and exactly ".." -- never "..." (ellipsis/varargs), "::" or "!!"
+RUN_PUNCT_RE = re.compile(r"(?<![.\s])(\.)\1(?![.])|([,;])\2+")
 # "bans.And" -> "bans. And" ; only lowercase->uppercase, so "U.S." / "e.g." survive
 GLUE_PUNCT_RE = re.compile(r"(?<=[a-z])([.,])(?=[A-Z])")
 MULTI_SPACE_RE = re.compile(r"[ \t]{2,}")
@@ -102,8 +105,9 @@ ORDERED_LINE_RE = re.compile(r"^\s*\d+\.\s+\S")
 EMPTY_BULLET_RE = re.compile(r"^\s*[*+-]\s*$")
 # empty bullet artifact: a line holding only "* " / "-" / "+" / "•" etc.
 EMPTY_BULLET_RE = re.compile(r"^\s*[*+•●▪◦‣-]\s*$")
-# ASCII-art / box-drawing characters (U+2500-U+25FF) and Unicode arrows
-DIAGRAM_RE = re.compile(r"[\u2500-\u25FF\u2190-\u21FF]")
+# ASCII-art: box-drawing / block characters only (U+2500-U+259F). Arrows and geometric
+# shapes ("→", "⇧", "▶") are common in prose and tables, so they never trigger a diagram.
+DIAGRAM_RE = re.compile(r"[\u2500-\u259F]")
 
 # Hard junk: drop the whole line.
 HARD_JUNK_PATTERNS = [
@@ -153,6 +157,29 @@ VERB_WORDS = {
 }
 
 
+# strong signals that a line is source code that was left outside a ``` fence
+CODE_LINE_RE = re.compile(
+    r"[{};]\s*(?://.*)?$"                      # ends with { } ; (optionally + comment)
+    r"|\w::\w"                                 # method reference
+    r"|^\s*(?://|/\*|\*/|\}|\.\w+\(|@[A-Z]\w*(?:\(|\s*$))"   # comment / closer / chain / annotation
+)
+# first token is an identifier/path rather than a word: "module-info.java:", "pom.xml", "javac"
+CODE_TOKEN_RE = re.compile(r"[._()/<>{}=@#$\\`]|[a-z][A-Z]")
+
+
+def looks_like_code(line: str) -> bool:
+    return bool(CODE_LINE_RE.search(line))
+
+
+def starts_with_code_token(line: str) -> bool:
+    first = line.split(None, 1)[0] if line.strip() else ""
+    return bool(CODE_TOKEN_RE.search(first.rstrip(".,:;!?")))
+
+
+# "?utm_source=chatgpt.com" tracking tails that chat exports append to every URL
+UTM_FIRST_RE = re.compile(r"\?utm_source=chatgpt\.com&")
+TRACKING_RE = re.compile(r"[?&]utm_source=chatgpt\.com")
+
 # ------------------------------------------------------------- line clean ----
 def _last_sentence_end(text: str) -> int:
     """Index just past the last real sentence end, ignoring "U.S."/"Inc." style dots."""
@@ -182,6 +209,7 @@ def clean_line(line: str, keep_urls: bool, keep_case: bool = False) -> str:
     s = line.replace("\u00a0", " ").replace("\u200b", "")
     s = CITATION_RE.sub("", s)
     s = BRACKET_CITATION_RE.sub("", s)
+    s = TRACKING_RE.sub("", UTM_FIRST_RE.sub("?", s))
     if not keep_urls:
         s = MD_LINK_RE.sub(lambda m: m.group(1).strip(), s)
         s = BARE_PAREN_URL_RE.sub("", s)
@@ -189,7 +217,7 @@ def clean_line(line: str, keep_urls: bool, keep_case: bool = False) -> str:
     s = MULTI_COMMA_RE.sub(", ", s)
     s = ORPHAN_TAIL_RE.sub("", s)
     s = SPACE_BEFORE_PUNCT_RE.sub(r"\1", s)
-    s = RUN_PUNCT_RE.sub(r"\1 ", s)
+    s = RUN_PUNCT_RE.sub(lambda m: (m.group(1) or m.group(2)) + " ", s)
     s = GLUE_PUNCT_RE.sub(r"\1 ", s)
     if not s.lstrip().startswith("|"):      # keep padding of existing pipe tables
         s = MULTI_SPACE_RE.sub(" ", s)
@@ -197,7 +225,7 @@ def clean_line(line: str, keep_urls: bool, keep_case: bool = False) -> str:
     # "• Point. rest" -> "* Point. rest" (ASCII bullet for downstream bold/list logic)
     if s.startswith(("•", "●", "▪", "◦", "‣")):
         s = "* " + s[1:].lstrip()
-    if s and s[0].islower() and not keep_case:
+    if s and s[0].islower() and not keep_case and not starts_with_code_token(s):
         s = s[0].upper() + s[1:]
     return s.rstrip()
 
@@ -206,10 +234,11 @@ def clean_line(line: str, keep_urls: bool, keep_case: bool = False) -> str:
 def convert_tables(lines):
     """Turn runs of tab-separated lines (>=2) into Markdown pipe tables."""
     out, i, n, converted = [], 0, len(lines), 0
+    fence = _fence_spans(lines)
     while i < n:
-        if "\t" in lines[i]:
+        if "\t" in lines[i] and not fence[i]:
             j = i
-            while j < n and "\t" in lines[j]:
+            while j < n and "\t" in lines[j] and not fence[j]:
                 j += 1
             block = lines[i:j]
             if len(block) >= 2:
@@ -335,7 +364,7 @@ def heading_for(line: str):
     s = line.strip()
     if s.startswith(NOT_HEADING_STARTS) or NOT_HEADING_RE.search(s):
         return None
-    if len(s) > HEADING_MAX_LEN or URL_IN_LINE_RE.search(s):
+    if len(s) > HEADING_MAX_LEN or URL_IN_LINE_RE.search(s) or looks_like_code(s):
         return None
     if s.endswith((".", "?", "!", ":", ";", ",")):
         return None
@@ -355,7 +384,7 @@ def title_for(line: str):
         return None
     if ORDERED_LINE_RE.match(s):
         return None
-    if len(s) > HEADING_MAX_LEN or URL_IN_LINE_RE.search(s):
+    if len(s) > HEADING_MAX_LEN or URL_IN_LINE_RE.search(s) or looks_like_code(s):
         return None
     if s.endswith((".", "?", "!", ":", ";", ",")):
         return None
@@ -414,19 +443,52 @@ def is_chatty(line: str) -> bool:
         return False
     if len(s) > 320:
         return False
+    if LIST_LINE_RE.match(s) and not CHATTY_HEAD_RE.match(LIST_LINE_RE.sub("", s, count=1)):
+        return False       # e.g. "* When do you want to use @SpringBootTest?" is content
     return bool(s.endswith((":", "?", "!")) or CHATTY_HEAD_RE.match(s))
 
 
 # ----------------------------------------------------------- source chips -----
 SOURCE_COUNT_RE = re.compile(r"^\s*\+\d+\s*$")
+FAVICON_RE = re.compile(r"^\s*!\[[^\]]*\]\(https?://[^)\s]*/s2/favicons[^)]*\)\s*$")
+
+
+def _is_site_label(line: str) -> bool:
+    t = line.strip()
+    return bool(t) and len(t) <= 60 and not t.startswith(("#", "|", "*", "-", "+", ">", "!", "`")) \
+        and not t.endswith((".", "?", ":", ";", ","))
 
 
 def strip_source_chips(lines):
-    """Drop scraped source chips: 'Wikipedia' / 'Wikipedia' / ' +5' (site names + count)."""
-    out, dropped = [], 0
-    for ln in lines:
+    """Drop scraped source chips outside code fences.
+
+    'Wikipedia' / 'Wikipedia' / ' +5'  (site names + count)
+    '![](https://www.google.com/s2/favicons?...)' + 'Oracle Docs'  (favicon + site name)
+    """
+    out, dropped, fenced = [], 0, False
+    i, n = 0, len(lines)
+    while i < n:
+        ln = lines[i]
+        if ln.strip().startswith("```"):
+            fenced = not fenced
+        if fenced or ln.strip().startswith("```"):
+            out.append(ln)
+            i += 1
+            continue
+        if FAVICON_RE.match(ln):
+            dropped += 1
+            j = i + 1
+            while j < n and not lines[j].strip():
+                j += 1
+            if j < n and _is_site_label(lines[j]):
+                dropped += 1
+                i = j + 1
+            else:
+                i += 1
+            continue
         if not SOURCE_COUNT_RE.match(ln):
             out.append(ln)
+            i += 1
             continue
         dropped += 1
         while out and not out[-1].strip():
@@ -436,6 +498,7 @@ def strip_source_chips(lines):
             while out and out[-1].strip() in (name, ""):
                 out.pop()
                 dropped += 1
+        i += 1
     return out, dropped
 
 
@@ -488,7 +551,7 @@ def process(text: str, opts) -> tuple:
     stats.update({"citations": 0, "brcitations": 0, "urls": 0, "links": 0,
                   "junk": 0, "chatty": 0, "emptied": 0, "tables": 0,
                   "headings": 0, "titles": 0, "olitems": 0, "fenced": 0,
-                  "bolds": 0, "paras": 0, "notes": 0})
+                  "bolds": 0, "paras": 0, "notes": 0, "code": 0})
 
     note_mode = not opts.force_headings and not opts.no_headings and is_note_style(text)
     if note_mode:
@@ -498,6 +561,7 @@ def process(text: str, opts) -> tuple:
     hard_res += [re.compile(p) for p in opts.junk_regex]
 
     lines, in_fence, in_diagram, skip_bullets = [], False, False, False
+    in_list = False            # inside a list item (continuation lines may follow)
     src_lines, chips = strip_source_chips(text.splitlines())
     stats["junk"] += chips
     for raw in src_lines:
@@ -507,7 +571,7 @@ def process(text: str, opts) -> tuple:
             lines.append(raw.rstrip())
             continue
         if in_fence:
-            lines.append(raw.rstrip())
+            lines.append(raw)          # code blocks are kept byte-for-byte
             continue
 
         # ASCII diagram block: pass through verbatim until a blank line
@@ -555,11 +619,18 @@ def process(text: str, opts) -> tuple:
             stats["links"] += len(MD_LINK_RE.findall(raw))
 
         stripped = raw.strip()
+        if looks_like_code(stripped) and not stripped.startswith(("|", "#")):
+            stats["code"] += 1
+            lines.append(raw.rstrip())
+            continue
         indent = raw[:len(raw) - len(raw.lstrip())].replace("\t", "    ")
         cleaned = clean_line(raw, opts.keep_urls, keep_case=note_mode)
-        # nested list items keep their indentation
-        if indent and cleaned.strip() and LIST_LINE_RE.match(stripped):
+        is_list = bool(LIST_LINE_RE.match(stripped))
+        # nested list items and their indented continuation lines keep their indentation
+        if indent and cleaned.strip() and (is_list or in_list):
             cleaned = indent + cleaned
+        if cleaned.strip():
+            in_list = is_list or (in_list and bool(indent))
         if not cleaned.strip():
             if raw.strip():
                 stats["emptied"] += 1
@@ -580,6 +651,10 @@ def process(text: str, opts) -> tuple:
     has_h1 = any(ln.startswith("# ") for ln in lines)
 
     for i, ln in enumerate(lines):
+        if fence_mask[i] and not ln.lstrip().startswith("```"):
+            final.append(ln)           # inside a code fence: verbatim, blanks included
+            prev_kind = "text"
+            continue
         if not ln.strip():
             if final and final[-1].strip():
                 final.append("")
@@ -618,11 +693,14 @@ def process(text: str, opts) -> tuple:
                 final.append("")
             kind = "list"
         else:
-            kind = "table" if TABLE_LINE_RE.match(new) else "text"
+            kind = ("table" if TABLE_LINE_RE.match(new)
+                    else "code" if looks_like_code(new) else "text")
             if not fence_hit:
                 if prev_kind == "list":
                     final.append("")
-                elif prev_kind == "text" and kind == "text":
+                elif prev_kind == "code" and kind == "code":
+                    pass               # unfenced code lines stay contiguous
+                elif prev_kind in ("text", "code") and kind in ("text", "code"):
                     final.append("")          # split adjacent text lines into
                     stats["paras"] += 1       # separate paragraphs (blank line)
 
