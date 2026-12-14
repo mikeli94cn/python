@@ -72,6 +72,25 @@ CITATION_RE = re.compile(r"\s*\[\d+\]\s*\([^()]*\)")
 # bare bracket citation markers: "[1, 2]" / "[3, 5, 6]" / "[5]" (digits+commas only,
 # so prose brackets like "[User Traffic Spike]" are never touched)
 BRACKET_CITATION_RE = re.compile(r"\s*\[\s*\d+(?:\s*,\s*\d+)*\s*\]")
+# Array indexes/sizes such as `grid[1][2]` or `new char[5][5]` look like [n] citations
+def strip_bracket_citations(s: str) -> str:
+    def attached_to_identifier(pos: int) -> bool:
+        # walk back over adjacent [..] groups to see whether an identifier precedes them
+        while pos > 0 and s[pos - 1] == "]":
+            open_at = s.rfind("[", 0, pos - 1)
+            if open_at < 0:
+                return False
+            pos = open_at
+        return pos > 0 and (s[pos - 1].isalnum() or s[pos - 1] == "_")
+
+    def repl(m):
+        a = m.start()
+        if a > 0 and not s[a].isspace() and attached_to_identifier(a):
+            tail = s[m.end():].lstrip()[:1]
+            if s[a - 1] == "]" or tail in ("[", "=", ";", ")", ",", "+", "-", "*", "/", "<", ">", ""):
+                return m.group(0)
+        return ""
+    return BRACKET_CITATION_RE.sub(repl, s)
 # real markdown links "[Label](https://...)" -> keep Label
 # (?<!!) keeps images "![alt](url)" intact
 MD_LINK_RE = re.compile(r"(?<!!)\[([^\[\]]*)\]\(\s*<?https?://[^()\s]+>?\s*\)")
@@ -208,7 +227,7 @@ def trim_truncated(line: str) -> str:
 def clean_line(line: str, keep_urls: bool, keep_case: bool = False) -> str:
     s = line.replace("\u00a0", " ").replace("\u200b", "")
     s = CITATION_RE.sub("", s)
-    s = BRACKET_CITATION_RE.sub("", s)
+    s = strip_bracket_citations(s)
     s = TRACKING_RE.sub("", UTM_FIRST_RE.sub("?", s))
     if not keep_urls:
         s = MD_LINK_RE.sub(lambda m: m.group(1).strip(), s)
