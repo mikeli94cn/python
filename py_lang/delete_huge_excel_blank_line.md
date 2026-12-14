@@ -1,5 +1,5 @@
 Here is the Python script optimized for processing very large Excel files.
-                                   
+
 For a file with a million rows, loading the entire dataset into memory using standard libraries can cause your system to run out of RAM. To handle this efficiently, this script uses openpyxl in read-only and write-only modes, which streams the data line by line and keeps memory usage extremely low.
 
 ```python
@@ -70,11 +70,11 @@ if __name__ == "__main__":
 
 Why this approach works best for 1,000,000+ rows:
 
-*  Memory Efficient: By utilizing read_only=True and write_only=True, the script never loads all 1 million rows into your RAM at once. It streams them sequentially, preventing your computer from crashing.
-*  Handles Multiple "Null" Types: The script safely checks for native Excel None values as well as literal #N/A text errors.
-*  Non-Destructive: It creates a brand-new file (cleaned_file.xlsx) instead of modifying your original file, keeping your original data completely safe.
+* **Memory Efficient:** By utilizing read_only=True and write_only=True, the script never loads all 1 million rows into your RAM at once. It streams them sequentially, preventing your computer from crashing.
+* **Handles Multiple "Null" Types:** The script safely checks for native Excel None values as well as literal #N/A text errors.
+* **Non-Destructive:** It creates a brand-new file (cleaned_file.xlsx) instead of modifying your original file, keeping your original data completely safe.
 
-Alternative (Fastest Alternative if you have enough RAM)
+## Alternative (Fastest Alternative if you have enough RAM)
 
 If your computer has a lot of RAM (e.g., 16GB+ available) and you want maximum speed, you can use the Pandas Library:
 ```python
@@ -86,7 +86,3 @@ df = df.dropna(subset=['call_online_order_id_new'])
 df.to_excel('cleaned_file.xlsx', index=False)
 ```
 Note: While Pandas is faster, it attempts to load the entire 1 million row sheet into memory at once, which frequently triggers MemoryError crashes on larger Excel sheets.
-If you run into issues, let me know:
-*  Approximately how much RAM your computer has
-*  If your file contains multiple sheets or just one
-*  If you encounter any specific error messages when running it
