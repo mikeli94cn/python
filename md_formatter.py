@@ -100,8 +100,8 @@ BARE_PAREN_URL_RE = re.compile(r"(?<!\])\s*\(\s*https?://[^()]*\)")   # not the 
 EMPTY_PAREN_RE = re.compile(r"(?<![\w`.\]\)])\(\s*\)")
 # citation runs leave ", , " / ", ." / trailing "," behind once the links are gone
 MULTI_COMMA_RE = re.compile(r"[ \t]*,[ \t]*(?:,[ \t]*)+")
-ORPHAN_TAIL_RE = re.compile(r"[ \t]*,[ \t]*(?=(?!\.\.\.)[.,;:!?]|\s*$)")
-SPACE_BEFORE_PUNCT_RE = re.compile(r"[ \t]+([,;:!?)\]]|\.(?![\w.]))")
+ORPHAN_TAIL_RE = re.compile(r"(?<!e\.g\.)(?<!i\.e\.)(?<!E\.g\.)[ \t]*,[ \t]*(?=(?!\.\.\.)[.,;:!?]|\s*$)")
+SPACE_BEFORE_PUNCT_RE = re.compile(r"(?<![\[*+\u2022-])[ \t]+(,(?=[ \t]|$)|[;:!?)\]]|\.(?![\w.]))")
 # collapse *repeated identical* punctuation only (".." -> ".", ",," -> ",").
 # Must NOT touch "U.S., Europe" (period followed by a comma).
 # only ",,"  ";;"  and exactly ".." -- never "..." (ellipsis/varargs), "::" or "!!"
@@ -139,7 +139,7 @@ HARD_JUNK_PATTERNS = [
     r"^[A-Z][\w .&-]{0,28}\+\d+\s*$",       # source chip with count: "Docker Hub+1"
 ]
 # Soft junk: the line is a truncated fragment - trim back to its last full sentence.
-TRUNCATED_TAIL_RE = re.compile(r"(?:,\s*[A-Z]|[ \t\u00a0\u200b][.,;:])\s*$")
+TRUNCATED_TAIL_RE = re.compile(r"(?:,[ \t]+[A-Z]|[ \t\u00a0\u200b][.,;:])\s*$")
 
 CHATTY_RE = re.compile(
     r"\b(let me know|i can help|i can give|would you like|you'?d like|are you looking|"
@@ -251,11 +251,12 @@ def clean_line(line: str, keep_urls: bool, keep_case: bool = False) -> str:
         s = MD_LINK_RE.sub(lambda m: m.group(1).strip(), s)
         s = BARE_PAREN_URL_RE.sub("", s)
     s = EMPTY_PAREN_RE.sub("", s)
-    s = MULTI_COMMA_RE.sub(", ", s)
-    s = ORPHAN_TAIL_RE.sub("", s)
-    s = SPACE_BEFORE_PUNCT_RE.sub(r"\1", s)
-    s = RUN_PUNCT_RE.sub(lambda m: (m.group(1) or m.group(2)) + " ", s)
-    s = GLUE_PUNCT_RE.sub(r"\1 ", s)
+    if not s.lstrip().startswith("|"):      # table cells may legitimately hold " ," or " ." (e.g. a charset table)
+        s = MULTI_COMMA_RE.sub(", ", s)
+        s = ORPHAN_TAIL_RE.sub("", s)
+        s = SPACE_BEFORE_PUNCT_RE.sub(r"\1", s)
+        s = RUN_PUNCT_RE.sub(lambda m: (m.group(1) or m.group(2)) + " ", s)
+        s = GLUE_PUNCT_RE.sub(r"\1 ", s)
     if not s.lstrip().startswith("|"):      # keep padding of existing pipe tables
         s = MULTI_SPACE_RE.sub(" ", s)
     s = YES_OPENER_RE.sub("", s.strip())
@@ -404,7 +405,7 @@ def heading_for(line: str):
         return None
     if len(s) > HEADING_MAX_LEN or URL_IN_LINE_RE.search(s) or looks_like_code(s):
         return None
-    if s.endswith((".", "?", "!", ":", ";", ",")):
+    if s.rstrip("\"'\u201d\u2019)*_`").endswith((".", "?", "!", ":", ";", ",")):
         return None
     if not re.search(r"[A-Za-z]", s) or s[0].islower():
         return None
@@ -424,7 +425,7 @@ def title_for(line: str):
         return None
     if len(s) > HEADING_MAX_LEN or URL_IN_LINE_RE.search(s) or looks_like_code(s):
         return None
-    if s.endswith((".", "?", "!", ":", ";", ",")):
+    if s.rstrip("\"'\u201d\u2019)*_`").endswith((".", "?", "!", ":", ";", ",")):
         return None
     if len(s.split()) > TITLE_MAX_WORDS or not re.search(r"[A-Za-z]", s):
         return None
@@ -601,6 +602,7 @@ def process(text: str, opts) -> tuple:
     hard_res += [re.compile(p) for p in opts.junk_regex]
 
     lines, in_fence, in_diagram, skip_bullets = [], False, False, False
+    after_fence = False        # first text line after a closing ``` keeps its case ("and:")
     in_list = False            # inside a list item (continuation lines may follow)
     src_lines, chips = strip_source_chips(text.splitlines())
     stats["junk"] += chips
@@ -608,6 +610,7 @@ def process(text: str, opts) -> tuple:
         if raw.strip().startswith("```"):
             in_fence = not in_fence
             in_diagram = False
+            after_fence = not in_fence
             lines.append(raw.rstrip())
             continue
         if in_fence:
@@ -664,7 +667,9 @@ def process(text: str, opts) -> tuple:
             lines.append(raw.rstrip())
             continue
         indent = raw[:len(raw) - len(raw.lstrip())].replace("\t", "    ")
-        cleaned = clean_line(raw, opts.keep_urls, keep_case=note_mode)
+        cleaned = clean_line(raw, opts.keep_urls, keep_case=note_mode or after_fence)
+        if raw.strip():
+            after_fence = False
         is_list = bool(LIST_LINE_RE.match(stripped))
         # nested list items and their indented continuation lines keep their indentation
         if indent and cleaned.strip() and (is_list or in_list):
