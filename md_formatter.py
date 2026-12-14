@@ -134,7 +134,7 @@ HARD_JUNK_PATTERNS = [
     r"^Careers(?=[A-Z])",                 # "CareersWe are hiring..." scraped panel
     r"·\s*https?://\S+\s*$",              # site chip: "Tenstorrent·https://tenstorrent.com"
     r"\$\s?\d[\d.,]*\s*(?:\.\.\.|…)",     # mashed snippet: "Announces a $1.5 ...Tenstorrent"
-    r"(?:\.\.\.|…)\s*$",                  # dangling ellipsis tail: "With an open-source ..."
+    r"(?<!\.)(?:\.\.\.|…)\s*$",          # dangling ellipsis tail: "With an open-source ..." ("Edit...." is a UI label + period)
     r"^\s*[*+•●▪◦‣-]\s*$",                # empty bullet artifact: "* " alone
     r"^[A-Z][\w .&-]{0,28}\+\d+\s*$",       # source chip with count: "Docker Hub+1"
 ]
@@ -229,6 +229,9 @@ def trim_truncated(line: str) -> str:
     m = TRUNCATED_TAIL_RE.search(line)
     if not m:
         return line
+    # "...it occur error :" - a spaced colon is a typo, not a cut-off snippet
+    if line.rstrip().endswith(" :") and not m.group(0).strip().startswith(","):
+        return line.rstrip()[:-2].rstrip() + ":"
     cut = line[:m.start()]
     last = _last_sentence_end(cut)
     if last != -1:
