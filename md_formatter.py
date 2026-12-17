@@ -242,6 +242,13 @@ def trim_truncated(line: str) -> str:
     return ""
 
 
+# lower-case tech acronyms that must be upper-cased rather than title-cased ("gpu" -> "GPU")
+ACRONYMS = {"gpu", "cpu", "tpu", "npu", "dpu", "xpu", "fpga", "asic", "api", "sql", "gui", "cli",
+            "llm", "rag", "mcp", "acp", "ide", "sdk", "ram", "rom", "ssd", "hdd", "url", "http",
+            "https", "html", "css", "json", "xml", "yaml", "ai", "ml", "os", "ssh", "dns", "tcp",
+            "udp", "vpn", "jvm", "jdk", "jre", "ui", "ux", "sso", "jwt", "cdn"}
+
+
 def clean_line(line: str, keep_urls: bool, keep_case: bool = False) -> str:
     s = line.replace("\u00a0", " ").replace("\u200b", "").replace("&#x20;", " ")
     s = CITATION_RE.sub("", s)
@@ -264,7 +271,12 @@ def clean_line(line: str, keep_urls: bool, keep_case: bool = False) -> str:
     if s.startswith(("•", "●", "▪", "◦", "‣")):
         s = "* " + s[1:].lstrip()
     if s and s[0].islower() and not keep_case and not starts_with_code_token(s):
-        s = s[0].upper() + s[1:]
+        first, _, rest = s.partition(" ")
+        word = first.rstrip(".,:;!?")
+        if word in ACRONYMS:
+            s = word.upper() + first[len(word):] + (" " + rest if rest else "")
+        else:
+            s = s[0].upper() + s[1:]
     return s.rstrip()
 
 
@@ -500,6 +512,40 @@ def _is_site_label(line: str) -> bool:
         and not t.endswith((".", "?", ":", ";", ","))
 
 
+# Gemini-style code export: a bare language label, the code, then "Use code with caution."
+CODE_LABELS = {"bash", "text", "shell", "sh", "zsh", "powershell", "cmd", "bat", "python", "json",
+               "yaml", "yml", "sql", "java", "javascript", "typescript", "html", "css", "xml",
+               "ini", "toml", "dockerfile", "go", "rust", "c", "cpp", "csharp", "php", "scala"}
+CAUTION_RE = re.compile(r"^\s*Use code with caution\.?\s*$", re.I)
+CODE_BLOCK_MAX = 60
+
+
+def fence_labelled_code(lines):
+    """'bash' / code... / 'Use code with caution.'  ->  ```bash ... ```  (outside existing fences)."""
+    out, fenced, i, n, count = [], False, 0, len(lines), 0
+    while i < n:
+        ln = lines[i]
+        if ln.strip().startswith("```"):
+            fenced = not fenced
+        if not fenced and ln.strip().lower() in CODE_LABELS and ln.strip() == ln.strip().lower():
+            end = next((j for j in range(i + 1, min(n, i + 1 + CODE_BLOCK_MAX))
+                        if CAUTION_RE.match(lines[j])), None)
+            body = lines[i + 1:end] if end is not None else None
+            if body and not any(b.strip().startswith("```") for b in body):
+                while body and not body[-1].strip():
+                    body = body[:-1]
+                out.append("```" + ln.strip())
+                out.extend(body)
+                out.append("```")
+                out.append("")
+                i = end + 1
+                count += 1
+                continue
+        out.append(ln)
+        i += 1
+    return out, count
+
+
 def strip_source_chips(lines):
     """Drop scraped source chips outside code fences.
 
@@ -606,6 +652,8 @@ def process(text: str, opts) -> tuple:
     in_list = False            # inside a list item (continuation lines may follow)
     src_lines, chips = strip_source_chips(text.splitlines())
     stats["junk"] += chips
+    src_lines, nfenced = fence_labelled_code(src_lines)
+    stats["code"] += nfenced
     for raw in src_lines:
         if raw.strip().startswith("```"):
             in_fence = not in_fence
