@@ -4,17 +4,16 @@ Prerequisites
 
 If you haven't already installed the required libraries from the previous step, run this in your terminal:
 
-bash
+```bash
 
 pip install pandas openpyxl
-
-Use code with caution.
+```
 
 Python Script
 
 Save the following code as a Python file (for example, transpose_excel.py):
 
-python
+```python
 
 import pandas as pd
 
@@ -37,8 +36,7 @@ transposed_df = df. T
 transposed_df.to_excel(output_file, index=False, header=False)
 
 print(f'Successfully transposed {input_file} to {output_file}!')
-
-Use code with caution.
+```
 
 How It Works
 
