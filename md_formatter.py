@@ -527,14 +527,22 @@ def fence_labelled_code(lines):
         ln = lines[i]
         if ln.strip().startswith("```"):
             fenced = not fenced
-        if not fenced and ln.strip().lower() in CODE_LABELS and ln.strip() == ln.strip().lower():
+        glued = None if fenced else re.match(r"^(.*[^\s:]:?):(\w+)\s*$", ln)
+        if glued and glued.group(2) not in CODE_LABELS:
+            glued = None
+        label = glued.group(2) if glued else (ln.strip() if ln.strip() in CODE_LABELS else None)
+        if not fenced and label:
             end = next((j for j in range(i + 1, min(n, i + 1 + CODE_BLOCK_MAX))
                         if CAUTION_RE.match(lines[j])), None)
             body = lines[i + 1:end] if end is not None else None
             if body and not any(b.strip().startswith("```") for b in body):
                 while body and not body[-1].strip():
                     body = body[:-1]
-                out.append("```" + ln.strip())
+                while body and not body[0].strip():
+                    body = body[1:]
+                if glued:
+                    out.append(glued.group(1) + ":")
+                out.append("```" + label)
                 out.extend(body)
                 out.append("```")
                 out.append("")
