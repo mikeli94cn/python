@@ -4,17 +4,16 @@ Prerequisites
 
 Before running the script, install the required libraries by running this command in your terminal:
 
-bash
+```bash
 
 pip install pandas numpy openpyxl
-
-Use code with caution.
+```
 
 Python Script
 
 Save the following code as a Python file (for example, convert_excel.py):
 
-python
+```python
 
 import numpy as np
 
@@ -57,8 +56,7 @@ output_df = pd. DataFrame(reshaped_data)
 output_df.to_excel(output_file, index=False, header=False)
 
 print(f'Successfully converted {input_file} to {output_file}!')
-
-Use code with caution.
+```
 
 How It Works
 
