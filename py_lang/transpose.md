@@ -1,6 +1,6 @@
 You can use the pandas library's built-in .T (transpose) attribute to swap rows into columns and columns into rows. The script below reads your Excel table, flips its orientation, and saves the result to a new file.
 
-Prerequisites
+## Prerequisites
 
 If you haven't already installed the required libraries from the previous step, run this in your terminal:
 
@@ -9,7 +9,7 @@ If you haven't already installed the required libraries from the previous step, 
 pip install pandas openpyxl
 ```
 
-Python Script
+## Python Script
 
 Save the following code as a Python file (for example, transpose_excel.py):
 
@@ -38,7 +38,7 @@ transposed_df.to_excel(output_file, index=False, header=False)
 print(f'Successfully transposed {input_file} to {output_file}!')
 ```
 
-How It Works
+## How It Works
 
 * **Reads Exact Grid:** Setting header=None reads your entire Excel sheet as a raw grid of cells without treating the top row as titles.
 * **Instant Flip:** Calling df. T flips the DataFrame along its diagonal. Your first row (1, 2, 3, 4) becomes the first column, and your second row (5, 6, 7, 8) becomes the second column.
