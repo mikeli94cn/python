@@ -1,6 +1,6 @@
 You can use the pandas and numpy libraries in Python to reshape a single column into a 2D table. The script below reads your Excel file, stacks every 4 cells vertically into a new column, and saves the result to a new Excel file.
 
-Prerequisites
+## Prerequisites
 
 Before running the script, install the required libraries by running this command in your terminal:
 
@@ -9,7 +9,7 @@ Before running the script, install the required libraries by running this comman
 pip install pandas numpy openpyxl
 ```
 
-Python Script
+## Python Script
 
 Save the following code as a Python file (for example, convert_excel.py):
 
@@ -58,7 +58,7 @@ output_df.to_excel(output_file, index=False, header=False)
 print(f'Successfully converted {input_file} to {output_file}!')
 ```
 
-How It Works
+## How It Works
 
 * **Preserves First Row:** Setting header=None ensures your very first data point (like 1) is included in the data instead of being treated as a column title.
 * **Column-Major Reshaping:** Using order='F' inside .reshape() tells NumPy to fill down the first 4 rows before moving over to the next column. This turns 1 through 16 into 1, 2, 3, 4 in Column A, 5, 6, 7, 8 in Column B, and so on.
