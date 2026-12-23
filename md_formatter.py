@@ -281,6 +281,20 @@ def clean_line(line: str, keep_urls: bool, keep_case: bool = False) -> str:
 
 
 # ---------------------------------------------------------------- tables ----
+def join_split_table_rows(lines):
+    """'Name' + '<TAB>cell<TAB>cell' (first column wrapped onto its own line) -> one tab row."""
+    out, fenced = [], False
+    for ln in lines:
+        if ln.strip().startswith("```"):
+            fenced = not fenced
+        if (not fenced and ln.startswith("\t") and ln.strip() and out and out[-1].strip()
+                and "\t" not in out[-1] and not out[-1].strip().startswith("```")):
+            out[-1] = out[-1].rstrip() + ln.rstrip()
+        else:
+            out.append(ln)
+    return out
+
+
 def convert_tables(lines):
     """Turn runs of tab-separated lines (>=2) into Markdown pipe tables."""
     out, i, n, converted = [], 0, len(lines), 0
@@ -656,11 +670,13 @@ def process(text: str, opts) -> tuple:
     hard_res += [re.compile(p) for p in opts.junk_regex]
 
     lines, in_fence, in_diagram, skip_bullets = [], False, False, False
+    menu_next = False
     after_fence = False        # first text line after a closing ``` keeps its case ("and:")
     in_list = False            # inside a list item (continuation lines may follow)
     src_lines, chips = strip_source_chips(text.splitlines())
     stats["junk"] += chips
     src_lines, nfenced = fence_labelled_code(src_lines)
+    src_lines = join_split_table_rows(src_lines)
     stats["code"] += nfenced
     for raw in src_lines:
         if raw.strip().startswith("```"):
@@ -705,11 +721,17 @@ def process(text: str, opts) -> tuple:
             if skip_bullets and LIST_LINE_RE.match(raw.strip()):
                 stats["chatty"] += 1
                 continue
+            if menu_next and raw.strip() and not raw.strip().endswith((".", "!", "?")):
+                menu_next = False       # run-together follow-up menu after "let me know:"
+                stats["chatty"] += 1
+                continue
             if is_chatty(raw):
                 stats["chatty"] += 1
                 skip_bullets = True
+                menu_next = raw.rstrip().endswith(":")
                 continue
         skip_bullets = False
+        menu_next = False
 
         stats["citations"] += len(CITATION_RE.findall(raw))
         stats["brcitations"] += len(BRACKET_CITATION_RE.findall(raw))
